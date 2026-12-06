@@ -3,6 +3,14 @@
     <channel>
         <title>Doppio</title>
         <item>
+            <title>1.6.0</title>
+            <pubDate>Sun, 06 Dec 2026 13:53:07 +0200</pubDate>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.6.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/banzaez/doppio/releases/download/v1.6.0/Doppio-v1.6.0-macOS.zip" length="2804960" type="application/octet-stream" sparkle:edSignature="jRW9yivlaooM45MODuMY3jJF6IVC+dpFbtt+9D6hv22oNzXUuX2fTRSZE+YNd4ohsM+qKmwgMzWVM3mhJjABDQ=="/>
+        </item>
+        <item>
             <title>1.5.3</title>
             <pubDate>Sat, 21 Nov 2026 09:51:23 +0200</pubDate>
             <sparkle:version>9</sparkle:version>
