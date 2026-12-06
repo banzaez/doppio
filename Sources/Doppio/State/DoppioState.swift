@@ -14,9 +14,14 @@ public final class DoppioState {
 
     public var customMinutes: Int {
         didSet {
+            let clamped = min(720, max(1, customMinutes))
+            if customMinutes != clamped {
+                customMinutes = clamped
+                return
+            }
             guard customMinutes != oldValue else { return }
             settingsStore.customMinutes = customMinutes
-            if isActive && selectedPreset == .custom {
+            if !isUpdatingCustomMinutes && isActive && selectedPreset == .custom {
                 activate(preset: .custom)
             }
         }
@@ -40,17 +45,6 @@ public final class DoppioState {
     public private(set) var totalDurationSeconds: TimeInterval? = nil
     public private(set) var menuBarBadgeText: String? = nil
 
-    /// Открыто ли сейчас окно UI (управляет адаптивной частотой тиков таймера для Zero Idle CPU)
-    public var isPopoverVisible: Bool = false {
-        didSet {
-            guard isPopoverVisible != oldValue else { return }
-            timerController.isPopoverVisible = isPopoverVisible
-            if isActive {
-                timerController.resyncIfNeeded()
-            }
-        }
-    }
-
     // MARK: - Настройки строки меню и быстрых действий
     public var menuBarDisplayStyle: MenuBarDisplayStyle {
         didSet {
@@ -61,20 +55,18 @@ public final class DoppioState {
         }
     }
 
-    public var showTimerInMenuBar: Bool {
-        didSet {
-            guard showTimerInMenuBar != oldValue else { return }
-            settingsStore.showTimerInMenuBar = showTimerInMenuBar
-            syncTimerControllerBadgeConfig()
-            updateMenuBarBadge()
-        }
-    }
-
     public var quickToggleEnabled: Bool {
         didSet {
             guard quickToggleEnabled != oldValue else { return }
             settingsStore.quickToggleEnabled = quickToggleEnabled
-            quickClickMonitor.isEnabled = quickToggleEnabled
+        }
+    }
+
+    public var globalHotkeyEnabled: Bool {
+        didSet {
+            guard globalHotkeyEnabled != oldValue else { return }
+            settingsStore.globalHotkeyEnabled = globalHotkeyEnabled
+            globalHotkeyService.isEnabled = globalHotkeyEnabled
         }
     }
 
@@ -176,6 +168,8 @@ public final class DoppioState {
     }
 
     public var isLaunchAtLogin: Bool = false
+    public private(set) var launchAtLoginError: Bool = false
+    public private(set) var runningAppBundleIds: Set<String> = []
 
     // MARK: - Автообновления
     public var autoCheckUpdatesEnabled: Bool {
@@ -215,13 +209,15 @@ public final class DoppioState {
     private let launchAtLoginService: any LaunchAtLoginManaging
     private let notificationService: any AppNotificationManaging
     private let smartTriggerService: any SmartTriggerManaging
-    private let quickClickMonitor: any QuickClickMonitoring
+    private let globalHotkeyService: any GlobalHotkeyManaging
     public let updateService: any AppUpdateManaging
     private let settingsStore: DoppioSettingsStore
     private let timerController = SessionTimerController()
     private let logger = Logger(subsystem: "com.doppio.app", category: "DoppioState")
 
     private var assertionTask: Task<Void, Never>?
+    private var assertionRequestToken: UInt64 = 0
+    private var isUpdatingCustomMinutes: Bool = false
 
     // MARK: - Инициализация
     public init(
@@ -230,7 +226,7 @@ public final class DoppioState {
         launchAtLoginService: any LaunchAtLoginManaging = LaunchAtLoginService(),
         notificationService: any AppNotificationManaging = AppNotificationService.shared,
         smartTriggerService: (any SmartTriggerManaging)? = nil,
-        quickClickMonitor: (any QuickClickMonitoring)? = nil,
+        globalHotkeyService: (any GlobalHotkeyManaging)? = nil,
         updateService: (any AppUpdateManaging)? = nil,
         defaults: UserDefaults = .standard
     ) {
@@ -241,7 +237,7 @@ public final class DoppioState {
         self.launchAtLoginService = launchAtLoginService
         self.notificationService = notificationService
         self.smartTriggerService = smartTriggerService ?? SmartTriggerService()
-        self.quickClickMonitor = quickClickMonitor ?? QuickClickMonitor.shared
+        self.globalHotkeyService = globalHotkeyService ?? GlobalHotkeyService.shared
         let resolvedUpdateService = updateService ?? AppUpdateService.shared
         self.updateService = resolvedUpdateService
 
@@ -251,8 +247,8 @@ public final class DoppioState {
         self.l10n = L10n(language: savedLang)
         self.assertionType = store.assertionType
         self.menuBarDisplayStyle = store.menuBarDisplayStyle
-        self.showTimerInMenuBar = store.showTimerInMenuBar
         self.quickToggleEnabled = store.quickToggleEnabled
+        self.globalHotkeyEnabled = store.globalHotkeyEnabled
         self.notifyBeforeExpiry = store.notifyBeforeExpiry
         self.appTriggersEnabled = store.appTriggersEnabled
         self.activateOnACPower = store.activateOnACPower
@@ -267,24 +263,14 @@ public final class DoppioState {
 
         self.isLaunchAtLogin = launchAtLoginService.isEnabled
         self.batteryInfo = batteryMonitor.fetchBatteryInfo()
+        self.runningAppBundleIds = self.smartTriggerService.runningBundleIdentifiers()
 
         setupTimerController()
-        setupQuickClickMonitor()
+        setupGlobalHotkey()
         setupNotificationHandling()
         setupBatteryMonitoring()
         setupSmartTriggers()
         checkInitialTriggers()
-
-        if Bundle.main.bundleIdentifier != nil, store.autoCheckUpdatesEnabled {
-            let lastCheck = store.lastUpdateCheckTime ?? .distantPast
-            if Date().timeIntervalSince(lastCheck) > 24 * 3600 {
-                store.lastUpdateCheckTime = Date()
-                Task { @MainActor [resolvedUpdateService] in
-                    try? await Task.sleep(for: .seconds(3))
-                    await resolvedUpdateService.checkForUpdates(isUserInitiated: false, l10n: nil)
-                }
-            }
-        }
     }
 
     isolated deinit {
@@ -327,20 +313,7 @@ public final class DoppioState {
     }
 
     private func syncTimerControllerBadgeConfig() {
-        timerController.showMinuteBadgeInMenuBar = (menuBarDisplayStyle == .standard && showTimerInMenuBar)
-    }
-
-    private func setupQuickClickMonitor() {
-        quickClickMonitor.isEnabled = quickToggleEnabled
-        quickClickMonitor.onQuickToggle = { [weak self] in
-            self?.toggle()
-        }
-        quickClickMonitor.startMonitoring()
-    }
-
-    /// Обновить координаты иконки строки меню через протокол монитора кликов
-    public func updateStatusItemFrame(_ frame: NSRect) {
-        quickClickMonitor.statusItemScreenFrame = frame
+        timerController.showMinuteBadgeInMenuBar = (menuBarDisplayStyle == .standard)
     }
 
     private func setupNotificationHandling() {
@@ -371,10 +344,15 @@ public final class DoppioState {
         smartTriggerService.onSystemDidWake = { [weak self] in
             self?.handleSystemWake()
         }
+        smartTriggerService.onRunningAppsChanged = { [weak self] in
+            guard let self else { return }
+            self.runningAppBundleIds = self.smartTriggerService.runningBundleIdentifiers()
+        }
         smartTriggerService.startMonitoring()
     }
 
     private func handleSystemWake() {
+        runningAppBundleIds = smartTriggerService.runningBundleIdentifiers()
         refreshBatteryInfo()
         checkAppTriggersOnDemand()
         smartTriggerService.checkCurrentState()
@@ -419,6 +397,15 @@ public final class DoppioState {
         startActiveSession(duration: duration)
     }
 
+    /// Включить бодрствование с пользовательской длительностью без двойной активации
+    public func activateCustom(minutes: Int) {
+        let clamped = min(720, max(1, minutes))
+        isUpdatingCustomMinutes = true
+        self.customMinutes = clamped
+        isUpdatingCustomMinutes = false
+        activate(preset: .custom)
+    }
+
     /// Активация по умному триггеру
     public func activateWithTrigger(_ source: SessionTriggerSource) {
         self.activeTriggerSource = source
@@ -429,7 +416,10 @@ public final class DoppioState {
     /// Продлить текущую сессию на указанное количество секунд
     public func extendSession(by seconds: TimeInterval) {
         guard isActive else {
-            activate(preset: .custom)
+            guard seconds > 0 else { return }
+            self.activeTriggerSource = .manual
+            self.selectedPreset = .custom
+            startActiveSession(duration: seconds)
             return
         }
 
@@ -457,11 +447,13 @@ public final class DoppioState {
 
     /// Корректное завершение работы приложения с синхронным освобождением ресурсов
     public func quitApplication() {
-        assertionTask?.cancel()
+        let pendingTask = assertionTask
+        assertionRequestToken &+= 1
         assertionTask = nil
         resetSessionState(reason: .quitApp)
 
         Task {
+            _ = await pendingTask?.value
             await notificationService.cancelPendingNotifications()
             await assertionService.release()
             NSApplication.shared.terminate(nil)
@@ -479,12 +471,37 @@ public final class DoppioState {
         logger.info("Doppio деактивирован: \(reason.localized(using: self.l10n))")
     }
 
+    private func setupGlobalHotkey() {
+        globalHotkeyService.isEnabled = globalHotkeyEnabled
+        globalHotkeyService.onHotkeyPressed = { [weak self] in
+            self?.toggle()
+        }
+        if globalHotkeyEnabled {
+            globalHotkeyService.start()
+        }
+    }
+
+    /// Синхронизация оставшегося времени таймера (например, при открытии меню)
+    public func resyncTimerIfNeeded() {
+        if isActive {
+            timerController.resyncIfNeeded()
+        }
+    }
+
+    /// Ожидание завершения текущей синхронизации IOKit (для детерминированных тестов)
+    internal func flushAssertionSync() async {
+        await assertionTask?.value
+    }
+
     /// Переключение автозапуска
     public func toggleLaunchAtLogin() {
         let newState = !isLaunchAtLogin
         let success = launchAtLoginService.setEnabled(newState)
         if success {
             self.isLaunchAtLogin = newState
+            self.launchAtLoginError = false
+        } else {
+            self.launchAtLoginError = true
         }
     }
 
@@ -635,7 +652,6 @@ public final class DoppioState {
     private func computeMenuBarBadgeText() -> String? {
         guard isActive,
               menuBarDisplayStyle == .standard,
-              showTimerInMenuBar,
               let remaining = remainingSeconds,
               remaining > 0 else {
             return nil
@@ -646,13 +662,23 @@ public final class DoppioState {
         return l10n.menuBarBadgeText(hours: hours, minutes: minutes)
     }
 
-    // MARK: - Управление состоянием ассершена (Race Condition Prevention)
+    // MARK: - Управление состоянием ассершена (Serialized Execution)
 
     private func updateAssertion(activate: Bool, type: SleepAssertionType) {
-        assertionTask?.cancel()
-        assertionTask = Task { [assertionService] in
+        assertionRequestToken &+= 1
+        let token = assertionRequestToken
+        let previousTask = assertionTask
+
+        assertionTask = Task { [weak self, assertionService] in
+            _ = await previousTask?.value
+            guard let self, self.assertionRequestToken == token else { return }
+
             if activate {
-                await assertionService.activate(type: type, reason: "Doppio Keep-Awake Session")
+                let success = await assertionService.activate(type: type, reason: "Doppio Keep-Awake Session")
+                if !success && self.assertionRequestToken == token {
+                    self.logger.error("Не удалось активировать IOKit-утверждение сна, откат состояния")
+                    self.resetSessionState(reason: .sessionCompleted)
+                }
             } else {
                 await assertionService.release()
             }

@@ -5,9 +5,9 @@ import Foundation
 public struct DoppioSettingsStore {
     private enum StorageKey: String {
         case assertionType
-        case showTimerInMenuBar
         case menuBarDisplayStyle
         case quickToggleEnabled
+        case globalHotkeyEnabled
         case notifyBeforeExpiry
         case batteryProtectionEnabled
         case batteryThreshold
@@ -19,7 +19,6 @@ public struct DoppioSettingsStore {
         case deactivateOnBattery
         case activateOnExternalDisplay
         case autoCheckUpdatesEnabled
-        case lastUpdateCheckTime
     }
 
     private let defaults: UserDefaults
@@ -60,17 +59,17 @@ public struct DoppioSettingsStore {
         }
     }
 
-    public var showTimerInMenuBar: Bool {
-        get { bool(for: .showTimerInMenuBar, default: true) }
-        nonmutating set {
-            defaults.set(newValue, forKey: StorageKey.showTimerInMenuBar.rawValue)
-        }
-    }
-
     public var quickToggleEnabled: Bool {
         get { bool(for: .quickToggleEnabled, default: true) }
         nonmutating set {
             defaults.set(newValue, forKey: StorageKey.quickToggleEnabled.rawValue)
+        }
+    }
+
+    public var globalHotkeyEnabled: Bool {
+        get { bool(for: .globalHotkeyEnabled, default: true) }
+        nonmutating set {
+            defaults.set(newValue, forKey: StorageKey.globalHotkeyEnabled.rawValue)
         }
     }
 
@@ -174,15 +173,6 @@ public struct DoppioSettingsStore {
         get { bool(for: .autoCheckUpdatesEnabled, default: true) }
         nonmutating set {
             defaults.set(newValue, forKey: StorageKey.autoCheckUpdatesEnabled.rawValue)
-        }
-    }
-
-    public var lastUpdateCheckTime: Date? {
-        get {
-            defaults.object(forKey: StorageKey.lastUpdateCheckTime.rawValue) as? Date
-        }
-        nonmutating set {
-            defaults.set(newValue, forKey: StorageKey.lastUpdateCheckTime.rawValue)
         }
     }
 }

@@ -41,8 +41,6 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
 
     @ObservationIgnored
     private var updaterController: SPUStandardUpdaterController?
-    @ObservationIgnored
-    private var activeL10n: L10n?
 
     override public init() {
         super.init()
@@ -61,7 +59,7 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
 
     /// Текущая версия приложения
     public var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.3"
     }
 
     /// Синхронизация настройки автоматической проверки обновлений со Sparkle
@@ -80,7 +78,6 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
 
         isChecking = true
         status = .checking
-        activeL10n = l10n
         logger.info("Проверка обновлений через Sparkle (пользовательский запрос: \(isUserInitiated))...")
 
         if isUserInitiated {

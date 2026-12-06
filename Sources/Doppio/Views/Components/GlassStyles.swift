@@ -5,7 +5,7 @@ import AppKit
 struct VisualEffectBackground: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .popover
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
-    var state: NSVisualEffectView.State = .active
+    var state: NSVisualEffectView.State = .followsWindowActiveState
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -62,59 +62,9 @@ struct GlassCardModifier: ViewModifier {
     }
 }
 
-/// Стеклянная подложка-трек для сегментированных переключателей в стиле macOS Control Center
-struct GlassSegmentTrackModifier: ViewModifier {
-    var cornerRadius: CGFloat = 7
-
-    func body(content: Content) -> some View {
-        content
-            .padding(2.5)
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            )
-    }
-}
-
-/// Системный стеклянный стиль для капсульных бейджей
-struct GlassCapsuleModifier: ViewModifier {
-    var isAccent: Bool = false
-
-    func body(content: Content) -> some View {
-        content
-            .background(
-                Capsule(style: .continuous)
-                    .fill(isAccent ? Color.orange.opacity(0.15) : Color.primary.opacity(0.05))
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(
-                        isAccent
-                            ? Color.orange.opacity(0.35)
-                            : Color.primary.opacity(0.09),
-                        lineWidth: 0.5
-                    )
-                    .allowsHitTesting(false)
-            )
-    }
-}
-
 extension View {
     func glassCard(cornerRadius: CGFloat = 10, isSelected: Bool = false, isAccent: Bool = false) -> some View {
         modifier(GlassCardModifier(cornerRadius: cornerRadius, isSelected: isSelected, isAccent: isAccent))
-    }
-
-    func glassSegmentTrack(cornerRadius: CGFloat = 7) -> some View {
-        modifier(GlassSegmentTrackModifier(cornerRadius: cornerRadius))
-    }
-
-    func glassCapsule(isAccent: Bool = false) -> some View {
-        modifier(GlassCapsuleModifier(isAccent: isAccent))
     }
 }
 

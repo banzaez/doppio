@@ -211,8 +211,26 @@ struct DoppioTests {
     private actor MockSleepAssertion: SleepAssertionManaging {
         var isHoldingAssertion: Bool = false
         var activeType: SleepAssertionType? = nil
+        var shouldSucceed: Bool = true
+        var activationDelayNanoseconds: UInt64 = 0
+
+        func setShouldSucceed(_ value: Bool) {
+            self.shouldSucceed = value
+        }
+
+        func setActivationDelay(milliseconds: UInt64) {
+            self.activationDelayNanoseconds = milliseconds * 1_000_000
+        }
 
         func activate(type: SleepAssertionType, reason: String) async -> Bool {
+            if activationDelayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: activationDelayNanoseconds)
+            }
+            guard shouldSucceed else {
+                self.isHoldingAssertion = false
+                self.activeType = nil
+                return false
+            }
             self.isHoldingAssertion = true
             self.activeType = type
             return true
@@ -249,7 +267,9 @@ struct DoppioTests {
     @MainActor
     private final class MockLaunchAtLogin: LaunchAtLoginManaging {
         var isEnabled: Bool = false
+        var shouldSucceed: Bool = true
         func setEnabled(_ enabled: Bool) -> Bool {
+            guard shouldSucceed else { return false }
             self.isEnabled = enabled
             return true
         }
@@ -260,6 +280,7 @@ struct DoppioTests {
         var onRequestActivation: (@MainActor (SessionTriggerSource) -> Void)?
         var onRequestDeactivation: (@MainActor (DeactivationReason) -> Void)?
         var onSystemDidWake: (@MainActor () -> Void)?
+        var onRunningAppsChanged: (@MainActor () -> Void)?
         var externalDisplayConnected: Bool = false
         var runningBundles: Set<String> = []
 
@@ -284,15 +305,6 @@ struct DoppioTests {
         func cancelPendingNotifications() async {}
     }
 
-    @MainActor
-    private final class MockQuickClickMonitor: QuickClickMonitoring {
-        var isEnabled: Bool = true
-        var statusItemScreenFrame: NSRect = .zero
-        var onQuickToggle: (() -> Void)?
-        func startMonitoring() {}
-        func stopMonitoring() {}
-    }
-
     @Test("Проверка внедрения зависимостей, защиты батареи и событийного триггера питания")
     @MainActor
     func dependencyInjectionAndBatteryProtection() async {
@@ -301,7 +313,6 @@ struct DoppioTests {
         let mockLaunch = MockLaunchAtLogin()
         let mockTrigger = MockSmartTrigger()
         let mockNotif = MockNotificationService()
-        let mockQuickClick = MockQuickClickMonitor()
 
         let state = DoppioState(
             assertionService: mockAssertion,
@@ -309,7 +320,6 @@ struct DoppioTests {
             launchAtLoginService: mockLaunch,
             notificationService: mockNotif,
             smartTriggerService: mockTrigger,
-            quickClickMonitor: mockQuickClick,
             defaults: makeTestDefaults()
         )
 
@@ -356,7 +366,6 @@ struct DoppioTests {
         let mockLaunch = MockLaunchAtLogin()
         let mockTrigger = MockSmartTrigger()
         let mockNotif = MockNotificationService()
-        let mockQuickClick = MockQuickClickMonitor()
 
         let state = DoppioState(
             assertionService: mockAssertion,
@@ -364,15 +373,8 @@ struct DoppioTests {
             launchAtLoginService: mockLaunch,
             notificationService: mockNotif,
             smartTriggerService: mockTrigger,
-            quickClickMonitor: mockQuickClick,
             defaults: makeTestDefaults()
         )
-
-        // Тестируем быстрый клик через мок
-        mockQuickClick.onQuickToggle?()
-        #expect(state.isActive)
-        mockQuickClick.onQuickToggle?()
-        #expect(!state.isActive)
 
         // Тестируем активацию и деактивацию через внешний монитор
         state.activateOnExternalDisplay = true
@@ -427,7 +429,6 @@ struct DoppioTests {
 
         // 1. Стандартный режим
         state.menuBarDisplayStyle = .standard
-        state.showTimerInMenuBar = true
         #expect(state.menuBarBadgeText != nil)
 
         // 2. Только иконка: бейдж времени должен скрываться
@@ -503,22 +504,25 @@ struct DoppioTests {
     func sessionTimerControllerBehavior() async throws {
         let controller = SessionTimerController()
 
-        // При открытом поповере интервал сна не превышает 1 секунду
-        controller.isPopoverVisible = true
-        #expect(controller.nextSleepInterval(for: 120) == 1.0)
-
-        // В фоне с бейджем минут интервал выравнивается по границе минуты (до 60 сек)
-        controller.isPopoverVisible = false
+        // При включённом бейдже минут интервал выравнивается по границе минуты (до 60 сек)
         controller.showMinuteBadgeInMenuBar = true
         controller.notifyBeforeExpiry = true
         #expect(controller.nextSleepInterval(for: 75) == 15.0)
+
+        // При отключённом бейдже минут таймер спит напрямую до порога уведомления (remaining - 60)
+        controller.showMinuteBadgeInMenuBar = false
+        controller.notifyBeforeExpiry = true
+        #expect(controller.nextSleepInterval(for: 300) == 240.0)
+
+        // Без уведомления и без бейджа спит всё оставшееся время
+        controller.notifyBeforeExpiry = false
+        #expect(controller.nextSleepInterval(for: 300) == 300.0)
 
         // Проверка реального истечения короткого монотонного таймера
         var expired = false
         controller.onExpired = {
             expired = true
         }
-        controller.isPopoverVisible = true
         controller.start(duration: 0.05)
         #expect(controller.isRunning)
 
@@ -553,7 +557,6 @@ struct DoppioTests {
         let mockLaunch = MockLaunchAtLogin()
         let mockTrigger = MockSmartTrigger()
         let mockNotif = MockNotificationService()
-        let mockQuickClick = MockQuickClickMonitor()
 
         let state = DoppioState(
             assertionService: mockAssertion,
@@ -561,13 +564,8 @@ struct DoppioTests {
             launchAtLoginService: mockLaunch,
             notificationService: mockNotif,
             smartTriggerService: mockTrigger,
-            quickClickMonitor: mockQuickClick,
             defaults: makeTestDefaults()
         )
-
-        let expectedFrame = NSRect(x: 100, y: 0, width: 32, height: 24)
-        state.updateStatusItemFrame(expectedFrame)
-        #expect(mockQuickClick.statusItemScreenFrame == expectedFrame)
 
         // Симулируем пробуждение Mac с подключенным внешним дисплеем
         state.activateOnExternalDisplay = true
@@ -625,7 +623,6 @@ struct DoppioTests {
         let mockLaunch = MockLaunchAtLogin()
         let mockTrigger = MockSmartTrigger()
         let mockNotif = MockNotificationService()
-        let mockQuickClick = MockQuickClickMonitor()
 
         let state = DoppioState(
             assertionService: mockAssertion,
@@ -633,7 +630,6 @@ struct DoppioTests {
             launchAtLoginService: mockLaunch,
             notificationService: mockNotif,
             smartTriggerService: mockTrigger,
-            quickClickMonitor: mockQuickClick,
             defaults: makeTestDefaults()
         )
 
@@ -676,5 +672,154 @@ struct DoppioTests {
         #expect(state.isActive)
         #expect(state.totalDurationSeconds == 35 * 60.0)
         #expect((state.remainingSeconds ?? 0) > 30 * 60.0)
+    }
+
+    @Test("Сериализация ассершенов (защита от race condition) и откат при ошибке IOKit")
+    @MainActor
+    func assertionSerializationAndFailureRollback() async throws {
+        let mockAssertion = MockSleepAssertion()
+        await mockAssertion.setActivationDelay(milliseconds: 30)
+
+        let state = DoppioState(
+            assertionService: mockAssertion,
+            batteryMonitor: MockBattery(mockInfo: nil),
+            launchAtLoginService: MockLaunchAtLogin(),
+            notificationService: MockNotificationService(),
+            smartTriggerService: MockSmartTrigger(),
+            defaults: makeTestDefaults()
+        )
+
+        // Быстрая последовательность activate -> deactivate -> activate
+        state.activate(preset: .indefinite)
+        state.deactivate(reason: .userDisabled)
+        state.activate(preset: .minutes15)
+
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(state.isActive)
+        #expect(await mockAssertion.isHoldingAssertion)
+
+        // Быстрая последовательность activate -> deactivate
+        state.deactivate(reason: .userDisabled)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(!state.isActive)
+        #expect(await !mockAssertion.isHoldingAssertion)
+
+        // Ошибка создания ассершена должна откатывать состояние isActive
+        await mockAssertion.setActivationDelay(milliseconds: 0)
+        await mockAssertion.setShouldSucceed(false)
+        state.activate(preset: .indefinite)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!state.isActive)
+        #expect(await !mockAssertion.isHoldingAssertion)
+    }
+
+    @Test("Проверка extendSession при неактивной сессии и activateCustom с клампингом")
+    @MainActor
+    func extendInactiveSessionAndCustomClamping() {
+        let state = DoppioState(
+            assertionService: MockSleepAssertion(),
+            batteryMonitor: MockBattery(mockInfo: nil),
+            launchAtLoginService: MockLaunchAtLogin(),
+            notificationService: MockNotificationService(),
+            smartTriggerService: MockSmartTrigger(),
+            defaults: makeTestDefaults()
+        )
+
+        state.customMinutes = 45
+        // При неактивной сессии extendSession(by: 900) должен запустить сессию ровно на 15 мин, не трогая customMinutes
+        state.extendSession(by: 900)
+        #expect(state.isActive)
+        #expect(state.totalDurationSeconds == 900)
+        #expect(state.customMinutes == 45)
+
+        // Клампинг activateCustom
+        state.activateCustom(minutes: 0)
+        #expect(state.customMinutes == 1)
+        #expect(state.totalDurationSeconds == 60)
+
+        state.activateCustom(minutes: 999)
+        #expect(state.customMinutes == 720)
+        #expect(state.totalDurationSeconds == 720 * 60.0)
+    }
+
+    @Test("Проверка персистентности и границ DoppioSettingsStore")
+    @MainActor
+    func settingsStorePersistenceAndBounds() {
+        let suiteName = "com.doppio.tests.store.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let store = DoppioSettingsStore(defaults: defaults)
+
+        store.assertionType = .systemAndDisplay
+        store.menuBarDisplayStyle = .iconOnly
+        store.batteryThreshold = 99
+        store.customMinutes = -5
+
+        #expect(store.assertionType == .systemAndDisplay)
+        #expect(store.menuBarDisplayStyle == .iconOnly)
+        #expect(store.batteryThreshold == 20) // вне диапазона 5...50 -> дефолт 20
+        #expect(store.customMinutes == 45)    // <= 0 -> дефолт 45
+    }
+
+    @Test("Проверка отображения ошибки автозапуска (LaunchAtLogin)")
+    @MainActor
+    func launchAtLoginErrorFeedback() {
+        let mockLaunch = MockLaunchAtLogin()
+        mockLaunch.shouldSucceed = false
+
+        let state = DoppioState(
+            assertionService: MockSleepAssertion(),
+            batteryMonitor: MockBattery(mockInfo: nil),
+            launchAtLoginService: mockLaunch,
+            notificationService: MockNotificationService(),
+            smartTriggerService: MockSmartTrigger(),
+            defaults: makeTestDefaults()
+        )
+
+        #expect(!state.launchAtLoginError)
+        state.toggleLaunchAtLogin()
+        #expect(!state.isLaunchAtLogin)
+        #expect(state.launchAtLoginError)
+
+        mockLaunch.shouldSucceed = true
+        state.toggleLaunchAtLogin()
+        #expect(state.isLaunchAtLogin)
+        #expect(!state.launchAtLoginError)
+    }
+
+    @MainActor
+    private final class MockGlobalHotkey: GlobalHotkeyManaging {
+        var isEnabled: Bool = true
+        var onHotkeyPressed: (@MainActor () -> Void)?
+        var startCount = 0
+        var stopCount = 0
+        func start() { startCount += 1 }
+        func stop() { stopCount += 1 }
+    }
+
+    @Test("Проверка глобального шортката (⌥⌘D) через DI")
+    @MainActor
+    func globalHotkeyToggle() {
+        let mockHotkey = MockGlobalHotkey()
+        let state = DoppioState(
+            assertionService: MockSleepAssertion(),
+            batteryMonitor: MockBattery(mockInfo: nil),
+            launchAtLoginService: MockLaunchAtLogin(),
+            notificationService: MockNotificationService(),
+            smartTriggerService: MockSmartTrigger(),
+            globalHotkeyService: mockHotkey,
+            defaults: makeTestDefaults()
+        )
+
+        #expect(mockHotkey.startCount == 1)
+        #expect(!state.isActive)
+
+        mockHotkey.onHotkeyPressed?()
+        #expect(state.isActive)
+
+        mockHotkey.onHotkeyPressed?()
+        #expect(!state.isActive)
+
+        state.globalHotkeyEnabled = false
+        #expect(!mockHotkey.isEnabled)
     }
 }

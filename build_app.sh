@@ -6,14 +6,14 @@ if [ -f "VERSION" ]; then
     # shellcheck disable=SC1091
     source "VERSION"
 fi
-APP_VERSION="${VERSION:-1.5.2}"
-APP_BUILD="${BUILD:-8}"
+APP_VERSION="${VERSION:-1.5.3}"
+APP_BUILD="${BUILD:-9}"
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 
-echo "☕️ Собираем Doppio v$APP_VERSION ($APP_BUILD) в Release режиме..."
-swift build -c release
+echo "☕️ Собираем Doppio v$APP_VERSION ($APP_BUILD) в Release режиме (Universal Binary: arm64 + x86_64)..."
+swift build -c release --arch arm64 --arch x86_64
 
-RELEASE_BIN="$(swift build -c release --show-bin-path)/Doppio"
+RELEASE_BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Doppio"
 APP_DIR="Doppio.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -95,7 +95,11 @@ EOF
 sign_item() {
     local identity="$1"
     local target="$2"
-    codesign --force --sign "$identity" "$target"
+    if [ "$identity" = "-" ]; then
+        codesign --force --sign "-" "$target"
+    else
+        codesign --force --options runtime --timestamp --sign "$identity" "$target"
+    fi
 }
 
 echo "✍️ Подписываем фреймворки и пакет (inside-out)..."

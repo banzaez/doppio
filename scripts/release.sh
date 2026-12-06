@@ -49,8 +49,8 @@ if [ -f "VERSION" ]; then
     # shellcheck disable=SC1091
     source "VERSION"
 fi
-CURRENT_VERSION="${VERSION:-1.5.2}"
-CURRENT_BUILD="${BUILD:-8}"
+CURRENT_VERSION="${VERSION:-1.5.3}"
+CURRENT_BUILD="${BUILD:-9}"
 
 bump_version() {
     local ver="$1"

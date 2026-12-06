@@ -100,6 +100,7 @@ struct SettingsView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(4)
@@ -169,6 +170,14 @@ struct SettingsView: View {
                 )
             )
 
+            if state.launchAtLoginError {
+                Text(state.l10n.launchAtLoginErrorHint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 28)
+            }
+
             Divider()
                 .padding(.vertical, 1)
 
@@ -195,6 +204,7 @@ struct SettingsView: View {
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(GlassButtonStyle(cornerRadius: 6))
+                    .accessibilityLabel(state.l10n.a11yDecreaseTimer)
 
                     Text("\(state.customMinutes) \(state.l10n.minuteSuffix)")
                         .font(.system(size: 12.5, weight: .medium, design: .rounded))
@@ -209,6 +219,7 @@ struct SettingsView: View {
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(GlassButtonStyle(cornerRadius: 6))
+                    .accessibilityLabel(state.l10n.a11yIncreaseTimer)
                 }
             }
             .frame(height: 28)
@@ -251,6 +262,7 @@ struct SettingsView: View {
                             .frame(height: 28)
                         }
                         .buttonStyle(GlassButtonStyle(isSelected: isSelected, isAccent: true, cornerRadius: 7))
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
                 .help(state.assertionType.description(using: state.l10n))
@@ -297,6 +309,7 @@ struct SettingsView: View {
                         .frame(height: 28)
                     }
                     .buttonStyle(GlassButtonStyle(isSelected: isSelected, isAccent: true, cornerRadius: 7))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .help(state.l10n.menuBarStyleDesc)
@@ -311,6 +324,17 @@ struct SettingsView: View {
                 icon: "hand.tap",
                 isOn: $state.quickToggleEnabled,
                 helpText: state.l10n.settingsQuickToggleDesc
+            )
+
+            Divider()
+                .padding(.vertical, 1)
+
+            // Глобальный шорткат (⌥⌘D)
+            settingToggleRow(
+                title: state.l10n.settingsGlobalHotkey,
+                icon: "command",
+                isOn: $state.globalHotkeyEnabled,
+                helpText: state.l10n.settingsGlobalHotkeyDesc
             )
 
             Divider()
@@ -451,7 +475,7 @@ struct SettingsView: View {
     }
 
     private var targetAppsRows: some View {
-        let runningBundles = state.runningBundleIdentifiers()
+        let runningBundles = state.runningAppBundleIds
         return VStack(spacing: 4) {
             ForEach(state.targetApps) { app in
                 HStack(spacing: 10) {
@@ -483,6 +507,7 @@ struct SettingsView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(state.l10n.a11yRemoveApp(app.displayName))
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 28)
@@ -526,6 +551,7 @@ struct SettingsView: View {
                                     isAccent: true,
                                     cornerRadius: 7
                                 ))
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
                         .padding(.top, 2)
@@ -570,7 +596,7 @@ struct SettingsView: View {
                     .font(.system(size: 18, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.primary)
 
-                Text("v\(state.updateService.currentVersion) • macOS 2026")
+                Text("v\(state.updateService.currentVersion)")
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(Color.secondary)
             }
@@ -657,10 +683,38 @@ struct SettingsView: View {
                 icon: "sparkles",
                 isOn: $state.autoCheckUpdatesEnabled
             )
+
+            updateStatusFooter
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .glassCard(cornerRadius: 10)
+    }
+
+    @ViewBuilder
+    private var updateStatusFooter: some View {
+        switch state.updateService.status {
+        case .upToDate(let version):
+            Text(state.l10n.updateUpToDateMessage(version))
+                .font(.system(size: 11))
+                .foregroundStyle(Color.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 28)
+        case .updateAvailable(let version, _, _, _):
+            Text(state.l10n.updateAvailableDesc(version))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 28)
+        case .failed(let message):
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(Color.red.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 28)
+        case .idle, .checking:
+            EmptyView()
+        }
     }
 
     private func settingToggleRow(
@@ -683,7 +737,7 @@ struct SettingsView: View {
 
             Spacer(minLength: 4)
 
-            Toggle("", isOn: isOn)
+            Toggle(title, isOn: isOn)
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .labelsHidden()

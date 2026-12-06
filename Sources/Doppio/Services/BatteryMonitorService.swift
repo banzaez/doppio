@@ -53,6 +53,7 @@ public final class BatteryMonitorService: BatteryMonitoring {
     public func stopMonitoring() {
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            CFRunLoopSourceInvalidate(source)
             runLoopSource = nil
         }
         onChangeHandler = nil
@@ -81,7 +82,8 @@ public final class BatteryMonitorService: BatteryMonitoring {
             let powerState = description[kIOPSPowerSourceStateKey as String] as? String
             let isPluggedIn = powerState == (kIOPSACPowerValue as String)
 
-            let percentage = max > 0 ? Int((Double(current) / Double(max)) * 100) : current
+            let rawPercentage = max > 0 ? Int((Double(current) / Double(max)) * 100) : current
+            let percentage = Swift.max(0, Swift.min(100, rawPercentage))
 
             return BatteryInfo(
                 percentage: percentage,

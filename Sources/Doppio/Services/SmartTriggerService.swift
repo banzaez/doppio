@@ -9,6 +9,7 @@ public protocol SmartTriggerManaging: AnyObject {
     var onRequestActivation: (@MainActor (SessionTriggerSource) -> Void)? { get set }
     var onRequestDeactivation: (@MainActor (DeactivationReason) -> Void)? { get set }
     var onSystemDidWake: (@MainActor () -> Void)? { get set }
+    var onRunningAppsChanged: (@MainActor () -> Void)? { get set }
 
     func startMonitoring()
     func stopMonitoring()
@@ -32,6 +33,11 @@ extension SmartTriggerManaging {
         get { nil }
         set {}
     }
+
+    public var onRunningAppsChanged: (@MainActor () -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 
 /// Сервис умных триггеров на базе Swift 6 Structured Concurrency (AsyncSequence уведомлений)
@@ -44,6 +50,7 @@ public final class SmartTriggerService: SmartTriggerManaging {
     public var onRequestActivation: (@MainActor (SessionTriggerSource) -> Void)?
     public var onRequestDeactivation: (@MainActor (DeactivationReason) -> Void)?
     public var onSystemDidWake: (@MainActor () -> Void)?
+    public var onRunningAppsChanged: (@MainActor () -> Void)?
 
     public init() {}
 
@@ -190,10 +197,12 @@ public final class SmartTriggerService: SmartTriggerManaging {
     // MARK: - Обработчики событий
 
     private func handleAppLaunched(bundleId: String, appName: String) {
+        onRunningAppsChanged?()
         onRequestActivation?(.appTrigger(bundleId: bundleId, appName: appName))
     }
 
     private func handleAppTerminated(bundleId: String, appName: String) {
+        onRunningAppsChanged?()
         onRequestDeactivation?(.appTerminated(appName: appName))
     }
 

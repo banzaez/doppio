@@ -9,7 +9,6 @@ public final class SessionTimerController {
     private var timerTask: Task<Void, Never>?
     private var hasSentExpiryNotification: Bool = false
 
-    public var isPopoverVisible: Bool = false
     public var notifyBeforeExpiry: Bool = true
     public var showMinuteBadgeInMenuBar: Bool = true
 
@@ -58,12 +57,8 @@ public final class SessionTimerController {
         }
     }
 
-    /// Вычисление адаптивного интервала сна: 1 сек при открытом поповере, до 60 сек в фоне (Zero Idle CPU)
+    /// Вычисление адаптивного интервала сна: до 60 сек при отображении бейджа минут, либо до порога уведомления / конца сессии (Zero Idle CPU)
     public func nextSleepInterval(for remaining: TimeInterval) -> TimeInterval {
-        if isPopoverVisible {
-            return min(1.0, max(0.05, remaining))
-        }
-
         var nextWakeup = remaining
 
         // Пробуждение ровно к порогу уведомления (за 60 секунд до окончания)
@@ -75,10 +70,10 @@ public final class SessionTimerController {
         if showMinuteBadgeInMenuBar {
             let secondsIntoCurrentMinute = remaining.truncatingRemainder(dividingBy: 60.0)
             let toNextMinute = secondsIntoCurrentMinute > 0.1 ? secondsIntoCurrentMinute : 60.0
-            nextWakeup = min(nextWakeup, toNextMinute)
+            nextWakeup = min(nextWakeup, toNextMinute, 60.0)
         }
 
-        return max(0.1, min(nextWakeup, 60.0))
+        return max(0.1, nextWakeup)
     }
 
     // MARK: - Внутренний цикл

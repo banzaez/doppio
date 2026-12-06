@@ -570,6 +570,28 @@ public struct L10n: Sendable {
         }
     }
 
+    public var settingsGlobalHotkey: String {
+        switch code {
+        case "uk": return "Глобальний шорткат (⌥⌘D)"
+        case "ru": return "Глобальный шорткат (⌥⌘D)"
+        case "de": return "Globales Tastenkürzel (⌥⌘D)"
+        case "fr": return "Raccourci global (⌥⌘D)"
+        case "es": return "Atajo global (⌥⌘D)"
+        default:   return "Global shortcut (⌥⌘D)"
+        }
+    }
+
+    public var settingsGlobalHotkeyDesc: String {
+        switch code {
+        case "uk": return "Перемикає бадьорість із будь-якої програми комбінацією ⌥⌘D"
+        case "ru": return "Переключает бодрствование из любого приложения комбинацией ⌥⌘D"
+        case "de": return "Schaltet die Aktivität aus jeder App mit ⌥⌘D um"
+        case "fr": return "Bascule l'éveil depuis n'importe quelle app avec ⌥⌘D"
+        case "es": return "Activa o desactiva desde cualquier app con ⌥⌘D"
+        default:   return "Toggle keep-awake from any app using ⌥⌘D"
+        }
+    }
+
     // MARK: - Уведомления перед окончанием таймера
     public var settingsNotifyBeforeSleep: String {
         switch code {
@@ -956,6 +978,51 @@ public struct L10n: Sendable {
         case "fr": return "Échec de la recherche de mise à jour"
         case "es": return "Error al buscar actualizaciones"
         default:   return "Update Check Failed"
+        }
+    }
+
+    // MARK: - Ошибки и доступность (Accessibility)
+    public var launchAtLoginErrorHint: String {
+        switch code {
+        case "uk": return "Не вдалося змінити автозапуск. Перемістіть Doppio до папки «Програми» або перевірте Системні налаштування."
+        case "ru": return "Не удалось изменить автозапуск. Переместите Doppio в папку «Программы» или проверьте Системные настройки."
+        case "de": return "Autostart konnte nicht geändert werden. Verschieben Sie Doppio in den Programme-Ordner oder prüfen Sie die Systemeinstellungen."
+        case "fr": return "Impossible de modifier le lancement à l'ouverture. Déplacez Doppio dans Applications ou vérifiez les Réglages Système."
+        case "es": return "No se pudo cambiar el inicio automático. Mueve Doppio a Aplicaciones o revisa Ajustes del Sistema."
+        default:   return "Could not update login item. Move Doppio to Applications or check System Settings."
+        }
+    }
+
+    public var a11yDecreaseTimer: String {
+        switch code {
+        case "uk": return "Зменшити тривалість таймера"
+        case "ru": return "Уменьшить длительность таймера"
+        case "de": return "Timer-Dauer verringern"
+        case "fr": return "Réduire la durée du minuteur"
+        case "es": return "Reducir duración del temporizador"
+        default:   return "Decrease timer duration"
+        }
+    }
+
+    public var a11yIncreaseTimer: String {
+        switch code {
+        case "uk": return "Збільшити тривалість таймера"
+        case "ru": return "Увеличить длительность таймера"
+        case "de": return "Timer-Dauer erhöhen"
+        case "fr": return "Augmenter la durée du minuteur"
+        case "es": return "Aumentar duración del temporizador"
+        default:   return "Increase timer duration"
+        }
+    }
+
+    public func a11yRemoveApp(_ name: String) -> String {
+        switch code {
+        case "uk": return "Видалити \(name)"
+        case "ru": return "Удалить \(name)"
+        case "de": return "\(name) entfernen"
+        case "fr": return "Supprimer \(name)"
+        case "es": return "Eliminar \(name)"
+        default:   return "Remove \(name)"
         }
     }
 }
