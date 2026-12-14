@@ -2,7 +2,7 @@
 
 ## Ветки и автоматизация
 
-- **`dev`** — основная ветка разработки. При `push` в `dev` и при `pull_request` в `main` / `dev` запускается [ci.yml](.github/workflows/ci.yml) (`swift test` и сборка Universal Binary на `macos-latest`).
+- **`dev`** — основная ветка разработки. При открытии Pull Request в `main` запускается [ci.yml](.github/workflows/ci.yml) (`swift test` и сборка Universal Binary на `macos-latest`).
 - **`main`** — релизная ветка. При `push` (мердже) в `main` запускается [release.yml](.github/workflows/release.yml).
 
 ## Как выпустить релиз
