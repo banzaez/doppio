@@ -1,4 +1,3 @@
-import SwiftUI
 import AppKit
 
 /// Делегат жизненного цикла приложения Doppio
@@ -20,14 +19,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Точка входа в приложение Doppio (SwiftUI App Lifecycle + нативный NSStatusItem)
+/// Точка входа в приложение Doppio (нативный AppKit-цикл + NSStatusItem)
 @main
-struct DoppioApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+@MainActor
+struct DoppioApp {
+    private static let appDelegate = AppDelegate()
 
-    var body: some Scene {
-        Settings {
-            EmptyView()
-        }
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.delegate = appDelegate
+        app.run()
     }
 }
