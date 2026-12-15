@@ -20,7 +20,10 @@ public struct ToggleKeepAwakeIntent: AppIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        DoppioSharedState.shared.state?.toggle()
+        if let state = DoppioSharedState.shared.state {
+            state.toggle()
+            await state.flushAssertionSync()
+        }
         return .result()
     }
 }
@@ -38,10 +41,13 @@ public struct ActivateKeepAwakeIntent: AppIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        if let minutes {
-            DoppioSharedState.shared.state?.activateCustom(minutes: minutes)
-        } else {
-            DoppioSharedState.shared.state?.activate(preset: .indefinite)
+        if let state = DoppioSharedState.shared.state {
+            if let minutes {
+                state.activateCustom(minutes: minutes)
+            } else {
+                state.activate(preset: .indefinite)
+            }
+            await state.flushAssertionSync()
         }
         return .result()
     }
@@ -57,7 +63,10 @@ public struct DeactivateKeepAwakeIntent: AppIntent {
 
     @MainActor
     public func perform() async throws -> some IntentResult {
-        DoppioSharedState.shared.state?.deactivate(reason: .userDisabled)
+        if let state = DoppioSharedState.shared.state {
+            state.deactivate(reason: .userDisabled)
+            await state.flushAssertionSync()
+        }
         return .result()
     }
 }

@@ -11,10 +11,12 @@ public final class SettingsWindowManager {
     private init() {}
 
     public func show(state: DoppioState) {
+        state.refreshLaunchAtLoginStatus()
+
         if let controller = windowController, let window = controller.window {
             window.title = state.l10n.settingsTitle
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             return
         }
 
@@ -36,7 +38,7 @@ public final class SettingsWindowManager {
         self.windowController = controller
 
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     public func updateTitle(_ title: String) {

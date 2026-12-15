@@ -2,12 +2,18 @@
 set -euo pipefail
 
 # Чтение версии из единого источника истины (VERSION)
-if [ -f "VERSION" ]; then
-    # shellcheck disable=SC1091
-    source "VERSION"
+if [ ! -f "VERSION" ]; then
+    echo "❌ Ошибка: файл VERSION не найден." >&2
+    exit 1
 fi
-APP_VERSION="${VERSION:-1.5.3}"
-APP_BUILD="${BUILD:-9}"
+# shellcheck disable=SC1091
+source "VERSION"
+APP_VERSION="${VERSION:-}"
+APP_BUILD="${BUILD:-}"
+if [ -z "$APP_VERSION" ] || [ -z "$APP_BUILD" ]; then
+    echo "❌ Ошибка: VERSION или BUILD не заданы в файле VERSION." >&2
+    exit 1
+fi
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 
 echo "☕️ Собираем Doppio v$APP_VERSION ($APP_BUILD) в Release режиме (Universal Binary: arm64 + x86_64)..."
@@ -36,6 +42,39 @@ chmod +x "$MACOS_DIR/Doppio"
 
 # Копируем иконку приложения
 cp "AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+
+# Генерируем Metadata.appintents для macOS Shortcuts и Spotlight
+APPINTENTS_PROC="$(xcrun --find appintentsmetadataprocessor 2>/dev/null || true)"
+if [ -n "$APPINTENTS_PROC" ]; then
+    echo "🔗 Генерируем Metadata.appintents..."
+    APPINTENTS_TMP="$(mktemp -d)"
+    trap 'rm -rf "$APPINTENTS_TMP"' EXIT
+
+    find Sources/Doppio -name "*.swift" | sort > "$APPINTENTS_TMP/source_files.txt"
+    find .build -path "*/Release/*" -path "*/arm64/*" -name "*.swiftconstvalues" | sort > "$APPINTENTS_TMP/const_vals.txt"
+
+    if [ -s "$APPINTENTS_TMP/const_vals.txt" ]; then
+        TOOLCHAIN_DIR="$(cd "$(dirname "$APPINTENTS_PROC")/../.." && pwd)"
+        SDK_ROOT="$(xcrun --show-sdk-path)"
+        XCODE_VER="$(defaults read "$(xcode-select -p)/../Info.plist" ProductBuildVersion 2>/dev/null || echo "26A0")"
+
+        "$APPINTENTS_PROC" \
+            --output "$RESOURCES_DIR" \
+            --toolchain-dir "$TOOLCHAIN_DIR" \
+            --module-name Doppio \
+            --sdk-root "$SDK_ROOT" \
+            --xcode-version "$XCODE_VER" \
+            --platform-family macOS \
+            --deployment-target 14.0 \
+            --target-triple arm64-apple-macos14.0 \
+            --source-file-list "$APPINTENTS_TMP/source_files.txt" \
+            --swift-const-vals-list "$APPINTENTS_TMP/const_vals.txt" \
+            --force \
+            --no-app-shortcuts-localization
+    else
+        echo "⚠️ Файлы .swiftconstvalues не найдены, Metadata.appintents пропущен."
+    fi
+fi
 
 # Копируем Sparkle.framework (обязательная зависимость автообновлений)
 SPARKLE_FRAMEWORK=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
@@ -95,10 +134,10 @@ EOF
 sign_item() {
     local identity="$1"
     local target="$2"
-    if [ "$identity" = "-" ]; then
-        codesign --force --sign "-" "$target"
-    else
+    if [[ "$identity" == Developer\ ID\ Application* ]]; then
         codesign --force --options runtime --timestamp --sign "$identity" "$target"
+    else
+        codesign --force --sign "$identity" "$target"
     fi
 }
 
@@ -141,4 +180,7 @@ fi
 
 sign_item "$ACTIVE_IDENTITY" "$APP_DIR"
 
-echo "✅ Приложение успешно собрано с иконкой и Sparkle: $(pwd)/$APP_DIR"
+echo "🔍 Проверяем целостность подписи $APP_DIR..."
+codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+
+echo "✅ Приложение успешно собрано с иконкой, AppIntents и Sparkle: $(pwd)/$APP_DIR"

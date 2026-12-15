@@ -76,9 +76,7 @@ public final class DoppioState {
             settingsStore.notifyBeforeExpiry = notifyBeforeExpiry
             timerController.notifyBeforeExpiry = notifyBeforeExpiry
             if notifyBeforeExpiry {
-                Task {
-                    await notificationService.requestAuthorization()
-                }
+                requestNotificationAuthorizationIfNeeded()
             }
             if isActive {
                 timerController.resyncIfNeeded()
@@ -119,8 +117,12 @@ public final class DoppioState {
         didSet {
             guard activateOnACPower != oldValue else { return }
             settingsStore.activateOnACPower = activateOnACPower
-            if activateOnACPower, let info = batteryInfo, info.isPluggedIn, !isActive {
-                activateWithTrigger(.acPower)
+            if activateOnACPower {
+                if let info = batteryInfo, info.isPluggedIn, !isActive {
+                    activateWithTrigger(.acPower)
+                }
+            } else if isActive && activeTriggerSource == .acPower {
+                deactivate(reason: .userDisabled)
             }
         }
     }
@@ -159,6 +161,11 @@ public final class DoppioState {
 
     public var batteryThreshold: Int {
         didSet {
+            let clamped = min(50, max(5, batteryThreshold))
+            if batteryThreshold != clamped {
+                batteryThreshold = clamped
+                return
+            }
             guard batteryThreshold != oldValue else { return }
             settingsStore.batteryThreshold = batteryThreshold
             if isActive {
@@ -218,6 +225,7 @@ public final class DoppioState {
     private var assertionTask: Task<Void, Never>?
     private var assertionRequestToken: UInt64 = 0
     private var isUpdatingCustomMinutes: Bool = false
+    private var hasRequestedNotificationAuth: Bool = false
 
     // MARK: - Инициализация
     public init(
@@ -353,6 +361,7 @@ public final class DoppioState {
 
     private func handleSystemWake() {
         runningAppBundleIds = smartTriggerService.runningBundleIdentifiers()
+        refreshLaunchAtLoginStatus()
         refreshBatteryInfo()
         checkAppTriggersOnDemand()
         smartTriggerService.checkCurrentState()
@@ -503,6 +512,15 @@ public final class DoppioState {
         } else {
             self.launchAtLoginError = true
         }
+    }
+
+    /// Синхронизация статуса автозапуска с системными настройками macOS (Login Items)
+    public func refreshLaunchAtLoginStatus() {
+        let current = launchAtLoginService.isEnabled
+        if isLaunchAtLogin != current {
+            isLaunchAtLogin = current
+        }
+        launchAtLoginError = false
     }
 
     /// Принудительно обновить информацию о батарее и проверить триггеры питания
@@ -708,10 +726,21 @@ public final class DoppioState {
         updateAssertion(activate: true, type: assertionType)
 
         if let duration = duration {
+            if notifyBeforeExpiry {
+                requestNotificationAuthorizationIfNeeded()
+            }
             timerController.start(duration: duration)
         }
 
         logger.info("Doppio активирован, режим: \(self.assertionType.rawValue), длительность: \(duration ?? 0) сек")
+    }
+
+    private func requestNotificationAuthorizationIfNeeded() {
+        guard !hasRequestedNotificationAuth else { return }
+        hasRequestedNotificationAuth = true
+        Task {
+            await notificationService.requestAuthorization()
+        }
     }
 
     // MARK: - Проверка порога батареи
