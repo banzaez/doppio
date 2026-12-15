@@ -2,7 +2,7 @@ import Carbon.HIToolbox
 import Foundation
 import os
 
-/// Протокол сервиса глобального горячего сочетания клавиш (⌥⌘D)
+/// Протокол сервиса глобального горячего сочетания клавиш (⌃⌥⌘D)
 @MainActor
 public protocol GlobalHotkeyManaging: AnyObject {
     var isEnabled: Bool { get set }
@@ -11,10 +11,13 @@ public protocol GlobalHotkeyManaging: AnyObject {
     func stop()
 }
 
-/// Сервис глобальной горячей клавиши (⌥⌘D) на базе Carbon HIToolbox (не требует прав Accessibility)
+/// Сервис глобальной горячей клавиши (⌃⌥⌘D) на базе Carbon HIToolbox (не требует прав Accessibility)
 @MainActor
 public final class GlobalHotkeyService: GlobalHotkeyManaging {
     public static let shared = GlobalHotkeyService()
+
+    private static let hotKeySignature: OSType = 0x444F5050 // 'DOPP'
+    private static let hotKeyId: UInt32 = 1
 
     private let logger = Logger(subsystem: "com.doppio.app", category: "GlobalHotkey")
     private var hotKeyRef: EventHotKeyRef?
@@ -54,8 +57,23 @@ public final class GlobalHotkeyService: GlobalHotkeyManaging {
         let userData = Unmanaged.passUnretained(self).toOpaque()
         let status = InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, _, userData -> OSStatus in
-                guard let userData else { return noErr }
+            { _, event, userData -> OSStatus in
+                guard let userData, let event else { return OSStatus(eventNotHandledErr) }
+                var pressedID = EventHotKeyID()
+                let paramStatus = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &pressedID
+                )
+                guard paramStatus == noErr,
+                      pressedID.signature == GlobalHotkeyService.hotKeySignature,
+                      pressedID.id == GlobalHotkeyService.hotKeyId else {
+                    return OSStatus(eventNotHandledErr)
+                }
                 let service = Unmanaged<GlobalHotkeyService>.fromOpaque(userData).takeUnretainedValue()
                 Task { @MainActor in
                     service.handleHotkeyEvent()
@@ -73,8 +91,8 @@ public final class GlobalHotkeyService: GlobalHotkeyManaging {
             return
         }
 
-        let hotKeyID = EventHotKeyID(signature: OSType(0x444F5050), id: 1) // 'DOPP'
-        let modifiers = UInt32(optionKey | cmdKey)
+        let hotKeyID = EventHotKeyID(signature: Self.hotKeySignature, id: Self.hotKeyId)
+        let modifiers = UInt32(controlKey | optionKey | cmdKey)
         let regStatus = RegisterEventHotKey(
             UInt32(kVK_ANSI_D),
             modifiers,
@@ -85,9 +103,9 @@ public final class GlobalHotkeyService: GlobalHotkeyManaging {
         )
 
         if regStatus == noErr {
-            logger.info("Глобальная горячая клавиша ⌥⌘D зарегистрирована")
+            logger.info("Глобальная горячая клавиша ⌃⌥⌘D зарегистрирована")
         } else {
-            logger.error("Не удалось зарегистрировать ⌥⌘D: \(regStatus)")
+            logger.error("Не удалось зарегистрировать ⌃⌥⌘D: \(regStatus)")
             stop()
         }
     }

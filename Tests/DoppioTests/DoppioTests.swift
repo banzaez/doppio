@@ -42,8 +42,6 @@ struct DoppioTests {
         #expect(l10n.modeDisplayAndMac == "Екран і Mac")
         #expect(l10n.modeMacOnly == "Тільки Mac")
         #expect(l10n.settingsTitle == "Налаштування")
-        #expect(l10n.backButton == "Назад")
-        #expect(l10n.closeButton == "Закрити")
         #expect(l10n.quitButton == "Закрити Doppio")
         #expect(l10n.settingsLaunchAtLogin == "Запуск під час входу в систему")
         #expect(l10n.menuMakeIndefinite == "Зробити безстроковим")
@@ -300,7 +298,11 @@ struct DoppioTests {
     @MainActor
     private final class MockNotificationService: AppNotificationManaging {
         var onActionReceived: (@MainActor (NotificationPreExpiryAction) -> Void)?
-        func requestAuthorization() async -> Bool { true }
+        var requestAuthCount = 0
+        func requestAuthorization() async -> Bool {
+            requestAuthCount += 1
+            return true
+        }
         func schedulePreExpiryNotification(title: String, body: String, l10n: L10n) async {}
         func cancelPendingNotifications() async {}
     }
@@ -575,17 +577,15 @@ struct DoppioTests {
         #expect(state.activeTriggerSource == .externalDisplay)
     }
 
-    @Test("Проверка сервиса обновлений (SemVer сравнение и локализация)")
+    @Test("Проверка сервиса обновлений (базовое состояние и локализация)")
     @MainActor
-    func updateServiceSemVerAndLocalization() {
+    func updateServiceStateAndLocalization() {
         let updater = AppUpdateService()
 
-        #expect(updater.isVersion("1.6.0", greaterThan: "1.5.0"))
-        #expect(updater.isVersion("1.5.1", greaterThan: "1.5.0"))
-        #expect(updater.isVersion("2.0.0", greaterThan: "1.9.9"))
-        #expect(!updater.isVersion("1.5.0", greaterThan: "1.5.0"))
-        #expect(!updater.isVersion("1.4.9", greaterThan: "1.5.0"))
-        #expect(!updater.isVersion("1.5.0", greaterThan: "1.5.1"))
+        #expect(updater.status == .idle)
+        #expect(!updater.isChecking)
+        #expect(!updater.currentVersion.isEmpty)
+        updater.setAutoCheckEnabled(true)
 
         let ru = L10n(language: .russian)
         let en = L10n(language: .english)
@@ -796,7 +796,7 @@ struct DoppioTests {
         func stop() { stopCount += 1 }
     }
 
-    @Test("Проверка глобального шортката (⌥⌘D) через DI")
+    @Test("Проверка глобального шортката (⌃⌥⌘D) через DI")
     @MainActor
     func globalHotkeyToggle() {
         let mockHotkey = MockGlobalHotkey()
@@ -821,5 +821,63 @@ struct DoppioTests {
 
         state.globalHotkeyEnabled = false
         #expect(!mockHotkey.isEnabled)
+    }
+
+    @Test("Проверка исправлений аудита: AC-триггер, клампинг, уведомления, LaunchAtLogin и граница таймера")
+    @MainActor
+    func auditFixesRegressionTests() async throws {
+        let mockBattery = MockBattery(mockInfo: BatteryInfo(percentage: 80, isCharging: true, isPluggedIn: true))
+        let mockLaunch = MockLaunchAtLogin()
+        let mockNotif = MockNotificationService()
+
+        let suiteName = "com.doppio.tests.audit.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let store = DoppioSettingsStore(defaults: defaults)
+        store.customMinutes = 9999
+        #expect(store.customMinutes == 720)
+
+        let state = DoppioState(
+            assertionService: MockSleepAssertion(),
+            batteryMonitor: mockBattery,
+            launchAtLoginService: mockLaunch,
+            notificationService: mockNotif,
+            smartTriggerService: MockSmartTrigger(),
+            defaults: defaults
+        )
+
+        // 1. Выключение activateOnACPower деактивирует активную .acPower-сессию
+        state.activateOnACPower = true
+        #expect(state.isActive)
+        #expect(state.activeTriggerSource == .acPower)
+        state.activateOnACPower = false
+        #expect(!state.isActive)
+        #expect(state.lastDeactivationReason == .userDisabled)
+
+        // 2. Клампинг batteryThreshold (5...50)
+        state.batteryThreshold = 2
+        #expect(state.batteryThreshold == 5)
+        state.batteryThreshold = 80
+        #expect(state.batteryThreshold == 50)
+
+        // 3. Автоматический запрос прав на уведомления при первом запуске таймерной сессии (один раз)
+        #expect(mockNotif.requestAuthCount == 0)
+        state.activate(preset: .minutes15)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(mockNotif.requestAuthCount == 1)
+        state.activate(preset: .minutes30)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(mockNotif.requestAuthCount == 1)
+
+        // 4. Синхронизация статуса LaunchAtLogin при изменении извне
+        mockLaunch.isEnabled = true
+        state.refreshLaunchAtLoginStatus()
+        #expect(state.isLaunchAtLogin)
+
+        // 5. Граница SessionTimerController на 60.05 сек без уведомлений (переход на <1м)
+        let controller = SessionTimerController()
+        controller.showMinuteBadgeInMenuBar = true
+        controller.notifyBeforeExpiry = false
+        let interval = controller.nextSleepInterval(for: 60.05)
+        #expect(interval < 1.0)
     }
 }

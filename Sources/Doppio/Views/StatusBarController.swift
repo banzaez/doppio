@@ -122,8 +122,6 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
         state.resyncTimerIfNeeded()
         state.refreshBatteryInfo()
-        state.resyncTimerIfNeeded()
-        state.refreshBatteryInfo()
         let menu = buildMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -314,7 +312,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         ) { [weak self] in
             guard let self else { return }
             Task { @MainActor in
-                await self.state.updateService.checkForUpdates(isUserInitiated: true, l10n: self.state.l10n)
+                await self.state.updateService.checkForUpdates(isUserInitiated: true)
             }
         })
 
@@ -362,7 +360,7 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         alert.layout()
         alert.window.initialFirstResponder = input
 
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             let text = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -89,9 +89,23 @@ jobs:
           ditto -c -k --keepParent "Doppio.app" "$ZIP_NAME"
           echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
 
+      - name: Create GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
+          gh release create "$TAG" "$ZIP_NAME" \
+            --title "Doppio $TAG" \
+            --generate-notes
+
       - name: Update and sign Sparkle appcast.xml
         if: steps.meta.outputs.should_release == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
@@ -133,23 +147,7 @@ jobs:
             git push origin HEAD:main
           fi
 
-      - name: Create GitHub Release
-        if: steps.meta.outputs.should_release == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          git tag -a "$TAG" -m "Release $TAG"
-          git push origin "$TAG"
-
-          ASSETS=("$ZIP_NAME")
-          if [ -f "appcast.xml" ]; then
-            ASSETS+=("appcast.xml")
-          fi
-
-          gh release create "$TAG" "${ASSETS[@]}" \
-            --title "Doppio $TAG" \
-            --generate-notes
+          gh release upload "$TAG" appcast.xml --clobber
 
       - name: Clean up temporary keychain
         if: always()

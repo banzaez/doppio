@@ -149,6 +149,7 @@ public struct DoppioSettingsStore {
                 return 45
             }
             let minutes = defaults.integer(forKey: StorageKey.customMinutes.rawValue)
+            if minutes > 720 { return 720 }
             return minutes > 0 ? minutes : 45
         }
         nonmutating set {

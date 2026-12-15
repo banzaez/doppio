@@ -47,17 +47,6 @@ public struct L10n: Sendable {
     }
 
     // MARK: - Таймер и пресеты
-    public var sectionTimer: String {
-        switch code {
-        case "uk": return "Таймер бадьорості"
-        case "ru": return "Таймер бодрствования"
-        case "de": return "Aktivitäts-Timer"
-        case "fr": return "Minuterie d'éveil"
-        case "es": return "Temporizador"
-        default:   return "Keep-Awake Timer"
-        }
-    }
-
     public var presetIndefinite: String {
         switch code {
         case "uk": return "Безстроково"
@@ -303,17 +292,6 @@ public struct L10n: Sendable {
         }
     }
 
-    public var backButton: String {
-        switch code {
-        case "uk": return "Назад"
-        case "ru": return "Назад"
-        case "de": return "Zurück"
-        case "fr": return "Retour"
-        case "es": return "Atrás"
-        default:   return "Back"
-        }
-    }
-
     public var tabGeneral: String {
         switch code {
         case "uk": return "Основні"
@@ -388,17 +366,6 @@ public struct L10n: Sendable {
         case "fr": return "Désactiver si batterie sous :"
         case "es": return "Desactivar si la batería baja de:"
         default:   return "Turn off keep-awake below:"
-        }
-    }
-
-    public var closeButton: String {
-        switch code {
-        case "uk": return "Закрити"
-        case "ru": return "Закрыть"
-        case "de": return "Schließen"
-        case "fr": return "Fermer"
-        case "es": return "Cerrar"
-        default:   return "Close"
         }
     }
 
@@ -572,23 +539,23 @@ public struct L10n: Sendable {
 
     public var settingsGlobalHotkey: String {
         switch code {
-        case "uk": return "Глобальний шорткат (⌥⌘D)"
-        case "ru": return "Глобальный шорткат (⌥⌘D)"
-        case "de": return "Globales Tastenkürzel (⌥⌘D)"
-        case "fr": return "Raccourci global (⌥⌘D)"
-        case "es": return "Atajo global (⌥⌘D)"
-        default:   return "Global shortcut (⌥⌘D)"
+        case "uk": return "Глобальний шорткат (⌃⌥⌘D)"
+        case "ru": return "Глобальный шорткат (⌃⌥⌘D)"
+        case "de": return "Globales Tastenkürzel (⌃⌥⌘D)"
+        case "fr": return "Raccourci global (⌃⌥⌘D)"
+        case "es": return "Atajo global (⌃⌥⌘D)"
+        default:   return "Global shortcut (⌃⌥⌘D)"
         }
     }
 
     public var settingsGlobalHotkeyDesc: String {
         switch code {
-        case "uk": return "Перемикає бадьорість із будь-якої програми комбінацією ⌥⌘D"
-        case "ru": return "Переключает бодрствование из любого приложения комбинацией ⌥⌘D"
-        case "de": return "Schaltet die Aktivität aus jeder App mit ⌥⌘D um"
-        case "fr": return "Bascule l'éveil depuis n'importe quelle app avec ⌥⌘D"
-        case "es": return "Activa o desactiva desde cualquier app con ⌥⌘D"
-        default:   return "Toggle keep-awake from any app using ⌥⌘D"
+        case "uk": return "Перемикає бадьорість із будь-якої програми комбінацією ⌃⌥⌘D"
+        case "ru": return "Переключает бодрствование из любого приложения комбинацией ⌃⌥⌘D"
+        case "de": return "Schaltet die Aktivität aus jeder App mit ⌃⌥⌘D um"
+        case "fr": return "Bascule l'éveil depuis n'importe quelle app avec ⌃⌥⌘D"
+        case "es": return "Activa o desactiva desde cualquier app con ⌃⌥⌘D"
+        default:   return "Toggle keep-awake from any app using ⌃⌥⌘D"
         }
     }
 
@@ -904,17 +871,6 @@ public struct L10n: Sendable {
         }
     }
 
-    public var updateAvailableTitle: String {
-        switch code {
-        case "uk": return "Доступне оновлення"
-        case "ru": return "Доступно обновление"
-        case "de": return "Update verfügbar"
-        case "fr": return "Mise à jour disponible"
-        case "es": return "Actualización disponible"
-        default:   return "Update Available"
-        }
-    }
-
     public func updateAvailableDesc(_ version: String) -> String {
         switch code {
         case "uk": return "Доступна нова версія Doppio: v\(version)"
@@ -926,39 +882,6 @@ public struct L10n: Sendable {
         }
     }
 
-    public var updateDownloadButton: String {
-        switch code {
-        case "uk": return "Завантажити оновлення"
-        case "ru": return "Скачать обновление"
-        case "de": return "Update herunterladen"
-        case "fr": return "Télécharger la mise à jour"
-        case "es": return "Descargar actualización"
-        default:   return "Download Update"
-        }
-    }
-
-    public var updateLaterButton: String {
-        switch code {
-        case "uk": return "Пізніше"
-        case "ru": return "Позже"
-        case "de": return "Später"
-        case "fr": return "Plus tard"
-        case "es": return "Más tarde"
-        default:   return "Later"
-        }
-    }
-
-    public var updateUpToDateTitle: String {
-        switch code {
-        case "uk": return "У вас найновіша версія"
-        case "ru": return "У вас новейшая версия"
-        case "de": return "Sie sind auf dem neuesten Stand"
-        case "fr": return "Vous êtes à jour"
-        case "es": return "Estás al día"
-        default:   return "You're Up to Date"
-        }
-    }
-
     public func updateUpToDateMessage(_ version: String) -> String {
         switch code {
         case "uk": return "Встановлена найновіша версія Doppio v\(version)."
@@ -967,17 +890,6 @@ public struct L10n: Sendable {
         case "fr": return "Doppio v\(version) est la version la plus récente."
         case "es": return "Doppio v\(version) es la versión más reciente."
         default:   return "Doppio v\(version) is the newest version available."
-        }
-    }
-
-    public var updateCheckFailedTitle: String {
-        switch code {
-        case "uk": return "Помилка перевірки оновлень"
-        case "ru": return "Ошибка проверки обновлений"
-        case "de": return "Fehler bei der Update-Prüfung"
-        case "fr": return "Échec de la recherche de mise à jour"
-        case "es": return "Error al buscar actualizaciones"
-        default:   return "Update Check Failed"
         }
     }
 

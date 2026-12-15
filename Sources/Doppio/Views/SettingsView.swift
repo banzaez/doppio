@@ -437,7 +437,8 @@ struct SettingsView: View {
     }
 
     private var addAppMenuButton: some View {
-        Menu {
+        let _ = state.runningAppBundleIds
+        return Menu {
             let candidates = state.candidateRunningApps()
             if !candidates.isEmpty {
                 Section(state.l10n.settingsRunningAppsSection) {
@@ -658,7 +659,7 @@ struct SettingsView: View {
 
                 Button {
                     Task { @MainActor in
-                        await state.updateService.checkForUpdates(isUserInitiated: true, l10n: state.l10n)
+                        await state.updateService.checkForUpdates(isUserInitiated: true)
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -723,7 +724,7 @@ struct SettingsView: View {
         isOn: Binding<Bool>,
         helpText: String? = nil
     ) -> some View {
-        HStack(spacing: 8) {
+        let row = HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 13))
                 .foregroundStyle(Color.secondary)
@@ -743,7 +744,14 @@ struct SettingsView: View {
                 .labelsHidden()
         }
         .frame(height: 28)
-        .help(helpText ?? "")
+
+        return Group {
+            if let helpText {
+                row.help(helpText)
+            } else {
+                row
+            }
+        }
     }
 
     // MARK: - Вспомогательные методы выбора приложений

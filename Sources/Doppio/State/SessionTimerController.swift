@@ -69,8 +69,12 @@ public final class SessionTimerController {
         // Пробуждение к смене минуты в бейдже строки меню
         if showMinuteBadgeInMenuBar {
             let secondsIntoCurrentMinute = remaining.truncatingRemainder(dividingBy: 60.0)
-            let toNextMinute = secondsIntoCurrentMinute > 0.1 ? secondsIntoCurrentMinute : 60.0
-            nextWakeup = min(nextWakeup, toNextMinute, 60.0)
+            if remaining > 60.0 && remaining <= 60.2 && secondsIntoCurrentMinute <= 0.1 {
+                nextWakeup = min(nextWakeup, max(0.1, secondsIntoCurrentMinute + 0.05))
+            } else {
+                let toNextMinute = secondsIntoCurrentMinute > 0.1 ? secondsIntoCurrentMinute : 60.0
+                nextWakeup = min(nextWakeup, toNextMinute, 60.0)
+            }
         }
 
         return max(0.1, nextWakeup)

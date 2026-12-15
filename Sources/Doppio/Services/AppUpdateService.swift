@@ -21,7 +21,7 @@ public protocol AppUpdateManaging: AnyObject {
     var currentVersion: String { get }
     func setAutoCheckEnabled(_ enabled: Bool)
     @discardableResult
-    func checkForUpdates(isUserInitiated: Bool, l10n: L10n?) async -> UpdateCheckResult
+    func checkForUpdates(isUserInitiated: Bool) async -> UpdateCheckResult
 }
 
 public extension AppUpdateManaging {
@@ -59,7 +59,7 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
 
     /// Текущая версия приложения
     public var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
     }
 
     /// Синхронизация настройки автоматической проверки обновлений со Sparkle
@@ -69,7 +69,7 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
 
     /// Проверка обновлений через Sparkle
     @discardableResult
-    public func checkForUpdates(isUserInitiated: Bool = true, l10n: L10n? = nil) async -> UpdateCheckResult {
+    public func checkForUpdates(isUserInitiated: Bool = true) async -> UpdateCheckResult {
         guard !isChecking else { return status }
         guard let updaterController else {
             logger.warning("Sparkle не инициализирован (запуск вне .app бандла).")
@@ -81,7 +81,7 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
         logger.info("Проверка обновлений через Sparkle (пользовательский запрос: \(isUserInitiated))...")
 
         if isUserInitiated {
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             updaterController.checkForUpdates(nil)
         } else {
             updaterController.updater.checkForUpdatesInBackground()
@@ -117,12 +117,11 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
         Task { @MainActor in
             self.isChecking = false
             if nsError.domain == SUSparkleErrorDomain {
-                // 1001 = SUNoUpdateError, 4002 = SUInstallationCanceledError
-                if nsError.code == 1001 {
+                if nsError.code == SUError.noUpdateError.rawValue {
                     self.status = .upToDate(version: self.currentVersion)
                     return
                 }
-                if nsError.code == 4002 {
+                if nsError.code == SUError.installationCanceledError.rawValue {
                     self.status = .idle
                     return
                 }
@@ -136,20 +135,5 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
         Task { @MainActor in
             self.isChecking = false
         }
-    }
-
-    /// Сравнение версий по стандарту SemVer (например 1.4.1 > 1.4.0)
-    public func isVersion(_ v1: String, greaterThan v2: String) -> Bool {
-        let parts1 = v1.split(separator: ".").compactMap { Int($0.prefix(while: { $0.isNumber })) }
-        let parts2 = v2.split(separator: ".").compactMap { Int($0.prefix(while: { $0.isNumber })) }
-
-        let count = max(parts1.count, parts2.count)
-        for i in 0..<count {
-            let num1 = i < parts1.count ? parts1[i] : 0
-            let num2 = i < parts2.count ? parts2[i] : 0
-            if num1 > num2 { return true }
-            if num1 < num2 { return false }
-        }
-        return false
     }
 }
