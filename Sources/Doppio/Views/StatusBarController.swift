@@ -36,6 +36,26 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     private let customQuickMinutes = [5, 10, 20, 45, 90, 180, 480, 720]
     private var isObserving = true
 
+    private let activeIcon: NSImage? = {
+        let baseImage = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Doppio")
+        let config = NSImage.SymbolConfiguration(paletteColors: [.systemOrange])
+        let coloredImage = baseImage?.withSymbolConfiguration(config)
+        coloredImage?.isTemplate = false
+        return coloredImage
+    }()
+
+    private let inactiveIcon: NSImage? = {
+        let baseImage = NSImage(systemSymbolName: "cup.and.saucer", accessibilityDescription: "Doppio")
+        baseImage?.isTemplate = true
+        return baseImage
+    }()
+
+    private let badgeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+
+    private var lastIsActive: Bool?
+    private var lastBadgeText: String?
+    private var lastSubtitle: String?
+
     public init(state: DoppioState) {
         self.state = state
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -80,33 +100,32 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
     private func updateButton() {
         guard let button = statusItem.button else { return }
 
-        let symbolName = state.isActive ? "cup.and.saucer.fill" : "cup.and.saucer"
-        let baseImage = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Doppio")
-
-        if state.isActive, let baseImage {
-            let config = NSImage.SymbolConfiguration(paletteColors: [.systemOrange])
-            let coloredImage = baseImage.withSymbolConfiguration(config)
-            coloredImage?.isTemplate = false
-            button.image = coloredImage
-        } else {
-            baseImage?.isTemplate = true
-            button.image = baseImage
+        if lastIsActive != state.isActive {
+            lastIsActive = state.isActive
+            button.image = state.isActive ? activeIcon : inactiveIcon
         }
 
-        if state.menuBarDisplayStyle == .standard, let badge = state.menuBarBadgeText {
-            let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-            button.attributedTitle = NSAttributedString(
-                string: " \(badge)",
-                attributes: [.font: font]
-            )
-        } else {
-            button.attributedTitle = NSAttributedString(string: "")
-            button.title = ""
+        let newBadge: String? = (state.menuBarDisplayStyle == .standard) ? state.menuBarBadgeText : nil
+        if lastBadgeText != newBadge {
+            lastBadgeText = newBadge
+            if let badge = newBadge {
+                button.attributedTitle = NSAttributedString(
+                    string: " \(badge)",
+                    attributes: [.font: badgeFont]
+                )
+            } else {
+                button.attributedTitle = NSAttributedString(string: "")
+                button.title = ""
+            }
         }
 
-        button.toolTip = "Doppio — \(state.statusSubtitle)"
-        button.setAccessibilityLabel("Doppio")
-        button.setAccessibilityValue(state.statusSubtitle)
+        let subtitle = state.statusSubtitle
+        if lastSubtitle != subtitle {
+            lastSubtitle = subtitle
+            button.toolTip = "Doppio — \(subtitle)"
+            button.setAccessibilityLabel("Doppio")
+            button.setAccessibilityValue(subtitle)
+        }
     }
 
     // MARK: - Обработка кликов (левый, правый и ⌥-клик)

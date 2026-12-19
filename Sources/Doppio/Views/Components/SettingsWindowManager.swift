@@ -3,15 +3,21 @@ import AppKit
 
 /// Менеджер нативного окна настроек macOS для выпадающего меню Doppio
 @MainActor
-public final class SettingsWindowManager {
+public final class SettingsWindowManager: NSObject, NSWindowDelegate {
     public static let shared = SettingsWindowManager()
 
     private var windowController: NSWindowController?
+    private weak var observedState: DoppioState?
 
-    private init() {}
+    private override init() {
+        super.init()
+    }
 
     public func show(state: DoppioState) {
+        observedState = state
+        state.isSettingsWindowOpen = true
         state.refreshLaunchAtLoginStatus()
+        state.refreshRunningApps()
 
         if let controller = windowController, let window = controller.window {
             window.title = state.l10n.settingsTitle
@@ -30,6 +36,7 @@ public final class SettingsWindowManager {
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.delegate = self
         let initialSize = hostingController.sizeThatFits(in: CGSize(width: 440, height: CGFloat.greatestFiniteMagnitude))
         window.setContentSize(NSSize(width: 440, height: max(260, initialSize.height)))
         window.center()
@@ -39,6 +46,10 @@ public final class SettingsWindowManager {
 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        observedState?.isSettingsWindowOpen = false
     }
 
     public func updateTitle(_ title: String) {

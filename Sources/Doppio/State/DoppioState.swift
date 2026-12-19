@@ -22,7 +22,11 @@ public final class DoppioState {
             guard customMinutes != oldValue else { return }
             settingsStore.customMinutes = customMinutes
             if !isUpdatingCustomMinutes && isActive && selectedPreset == .custom {
-                activate(preset: .custom)
+                let newDuration = TimeInterval(customMinutes * 60)
+                totalDurationSeconds = newDuration
+                remainingSeconds = newDuration
+                updateMenuBarBadge()
+                timerController.restart(duration: newDuration)
             }
         }
     }
@@ -177,6 +181,7 @@ public final class DoppioState {
     public var isLaunchAtLogin: Bool = false
     public private(set) var launchAtLoginError: Bool = false
     public private(set) var runningAppBundleIds: Set<String> = []
+    public var isSettingsWindowOpen: Bool = false
 
     // MARK: - Автообновления
     public var autoCheckUpdatesEnabled: Bool {
@@ -354,21 +359,30 @@ public final class DoppioState {
         }
         smartTriggerService.onRunningAppsChanged = { [weak self] in
             guard let self else { return }
+            guard (self.appTriggersEnabled && !self.targetApps.isEmpty) || self.isSettingsWindowOpen else {
+                return
+            }
             self.runningAppBundleIds = self.smartTriggerService.runningBundleIdentifiers()
         }
         smartTriggerService.startMonitoring()
     }
 
     private func handleSystemWake() {
-        runningAppBundleIds = smartTriggerService.runningBundleIdentifiers()
+        let running = smartTriggerService.runningBundleIdentifiers()
+        runningAppBundleIds = running
         refreshLaunchAtLoginStatus()
         refreshBatteryInfo()
-        checkAppTriggersOnDemand()
+        checkAppTriggersOnDemand(runningBundles: running)
         smartTriggerService.checkCurrentState()
         if isActive {
             timerController.resyncIfNeeded()
             updateAssertion(activate: true, type: assertionType)
         }
+    }
+
+    /// Актуализировать список запущенных приложений (например, при открытии окна настроек)
+    public func refreshRunningApps() {
+        runningAppBundleIds = smartTriggerService.runningBundleIdentifiers()
     }
 
     private func checkInitialTriggers() {
@@ -392,8 +406,6 @@ public final class DoppioState {
 
     /// Включить бодрствование с пресетом вручную
     public func activate(preset: KeepAwakePreset) {
-        self.activeTriggerSource = .manual
-        self.selectedPreset = preset
         let duration: TimeInterval?
 
         switch preset {
@@ -403,7 +415,7 @@ public final class DoppioState {
             duration = preset.duration
         }
 
-        startActiveSession(duration: duration)
+        startActiveSession(duration: duration, triggerSource: .manual, preset: preset)
     }
 
     /// Включить бодрствование с пользовательской длительностью без двойной активации
@@ -417,18 +429,14 @@ public final class DoppioState {
 
     /// Активация по умному триггеру
     public func activateWithTrigger(_ source: SessionTriggerSource) {
-        self.activeTriggerSource = source
-        self.selectedPreset = .indefinite
-        startActiveSession(duration: nil)
+        startActiveSession(duration: nil, triggerSource: source, preset: .indefinite)
     }
 
     /// Продлить текущую сессию на указанное количество секунд
     public func extendSession(by seconds: TimeInterval) {
+        guard seconds > 0 else { return }
         guard isActive else {
-            guard seconds > 0 else { return }
-            self.activeTriggerSource = .manual
-            self.selectedPreset = .custom
-            startActiveSession(duration: seconds)
+            startActiveSession(duration: seconds, triggerSource: .manual, preset: .custom)
             return
         }
 
@@ -504,10 +512,14 @@ public final class DoppioState {
 
     /// Переключение автозапуска
     public func toggleLaunchAtLogin() {
-        let newState = !isLaunchAtLogin
-        let success = launchAtLoginService.setEnabled(newState)
+        setLaunchAtLogin(!isLaunchAtLogin)
+    }
+
+    /// Явная установка статуса автозапуска
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        let success = launchAtLoginService.setEnabled(enabled)
         if success {
-            self.isLaunchAtLogin = newState
+            self.isLaunchAtLogin = enabled
             self.launchAtLoginError = false
         } else {
             self.launchAtLoginError = true
@@ -575,10 +587,10 @@ public final class DoppioState {
         return smartTriggerService.candidateRunningApps(excluding: existingIds)
     }
 
-    private func checkAppTriggersOnDemand() {
+    private func checkAppTriggersOnDemand(runningBundles: Set<String>? = nil) {
         guard appTriggersEnabled, !targetApps.isEmpty else { return }
-        let runningBundles = smartTriggerService.runningBundleIdentifiers()
-        if let matched = targetApps.first(where: { runningBundles.contains($0.bundleIdentifier) }) {
+        let bundles = runningBundles ?? smartTriggerService.runningBundleIdentifiers()
+        if let matched = targetApps.first(where: { bundles.contains($0.bundleIdentifier) }) {
             if !isActive {
                 activateWithTrigger(.appTrigger(bundleId: matched.bundleIdentifier, appName: matched.displayName))
             }
@@ -695,6 +707,7 @@ public final class DoppioState {
                 let success = await assertionService.activate(type: type, reason: "Doppio Keep-Awake Session")
                 if !success && self.assertionRequestToken == token {
                     self.logger.error("Не удалось активировать IOKit-утверждение сна, откат состояния")
+                    await self.notificationService.cancelPendingNotifications()
                     self.resetSessionState(reason: .sessionCompleted)
                 }
             } else {
@@ -705,8 +718,12 @@ public final class DoppioState {
 
     // MARK: - Внутренняя логика сессии
 
-    private func startActiveSession(duration: TimeInterval?) {
-        // Проверка батареи перед запуском
+    private func startActiveSession(
+        duration: TimeInterval?,
+        triggerSource: SessionTriggerSource,
+        preset: KeepAwakePreset
+    ) {
+        // Проверка батареи перед запуском (не мутируем состояние до прохождения проверки)
         if batteryProtectionEnabled,
            let info = batteryInfo,
            !info.isPluggedIn && !info.isCharging,
@@ -717,6 +734,8 @@ public final class DoppioState {
 
         timerController.stop()
 
+        self.activeTriggerSource = triggerSource
+        self.selectedPreset = preset
         self.isActive = true
         self.lastDeactivationReason = nil
         self.totalDurationSeconds = duration

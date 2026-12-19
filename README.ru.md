@@ -17,7 +17,7 @@
   <a href="https://github.com/banzaez/doppio/releases/latest"><img src="https://img.shields.io/badge/Релиз-v1.6.3-7952b3?style=flat-square&logo=apple" alt="Релиз v1.6.3" /></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B%20(Sonoma%20%7C%20Sequoia)-0078D7?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.0+" />
   <img src="https://img.shields.io/badge/Swift-6.4-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.4" />
-  <img src="https://img.shields.io/badge/Архитектура-Universal%20(Apple%20Silicon%20%26%20Intel)-success?style=flat-square" alt="Universal Architecture" />
+  <img src="https://img.shields.io/badge/Архитектура-Apple%20Silicon%20(arm64)-success?style=flat-square" alt="Apple Silicon Architecture" />
   <img src="https://img.shields.io/badge/Лицензия-MIT-blue?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Тесты-100%25%20Passing-brightgreen?style=flat-square" alt="Tests 100% Passing" />
 </p>
@@ -167,7 +167,7 @@ Doppio разработан строго в соответствии с совр
 
 ### Системные требования
 - **macOS 14.0 (Sonoma)** или **macOS 15+ (Sequoia)**.
-- Совместимость с Apple Silicon (M1/M2/M3/M4) и Intel (Universal бинарник).
+- Apple Silicon (M1/M2/M3/M4, arm64) — подготовка к macOS 28, где поддерживаются только Apple Silicon Mac.
 
 ### Готовый бандл
 1. Скачайте свежий архив `Doppio.zip` из [GitHub Releases](https://github.com/banzaez/doppio/releases/latest).

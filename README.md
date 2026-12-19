@@ -17,7 +17,7 @@
   <a href="https://github.com/banzaez/doppio/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.3-7952b3?style=flat-square&logo=apple" alt="Release v1.6.3" /></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B%20(Sonoma%20%7C%20Sequoia)-0078D7?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.0+" />
   <img src="https://img.shields.io/badge/Swift-6.4-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.4" />
-  <img src="https://img.shields.io/badge/Architecture-Universal%20(Apple%20Silicon%20%26%20Intel)-success?style=flat-square" alt="Universal Architecture" />
+  <img src="https://img.shields.io/badge/Architecture-Apple%20Silicon%20(arm64)-success?style=flat-square" alt="Apple Silicon Architecture" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Tests-100%25%20Passing-brightgreen?style=flat-square" alt="Tests 100% Passing" />
 </p>
@@ -167,7 +167,7 @@ Doppio was developed under strict Apple platform conventions and Swift 6 design 
 
 ### System Requirements
 - **macOS 14.0 (Sonoma)** or **macOS 15+ (Sequoia)**.
-- Compatible with Apple Silicon (M1/M2/M3/M4) and Intel architectures (Universal).
+- Apple Silicon (M1/M2/M3/M4, arm64) — preparing for macOS 28, which supports Apple Silicon only.
 
 ### Prebuilt Binary
 1. Download the latest `Doppio.zip` from [GitHub Releases](https://github.com/banzaez/doppio/releases/latest).

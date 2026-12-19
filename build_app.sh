@@ -16,10 +16,11 @@ if [ -z "$APP_VERSION" ] || [ -z "$APP_BUILD" ]; then
 fi
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 
-echo "☕️ Собираем Doppio v$APP_VERSION ($APP_BUILD) в Release режиме (Universal Binary: arm64 + x86_64)..."
-swift build -c release --arch arm64 --arch x86_64
+# Сборка только под arm64: подготовка к macOS 28 (поддерживаются только Apple Silicon Mac)
+echo "☕️ Собираем Doppio v$APP_VERSION ($APP_BUILD) в Release режиме (Apple Silicon: arm64)..."
+swift build -c release --arch arm64
 
-RELEASE_BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Doppio"
+RELEASE_BIN="$(swift build -c release --arch arm64 --show-bin-path)/Doppio"
 APP_DIR="Doppio.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"

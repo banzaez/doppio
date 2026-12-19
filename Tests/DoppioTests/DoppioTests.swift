@@ -211,6 +211,7 @@ struct DoppioTests {
         var activeType: SleepAssertionType? = nil
         var shouldSucceed: Bool = true
         var activationDelayNanoseconds: UInt64 = 0
+        var activateCallCount: Int = 0
 
         func setShouldSucceed(_ value: Bool) {
             self.shouldSucceed = value
@@ -221,6 +222,7 @@ struct DoppioTests {
         }
 
         func activate(type: SleepAssertionType, reason: String) async -> Bool {
+            activateCallCount += 1
             if activationDelayNanoseconds > 0 {
                 try? await Task.sleep(nanoseconds: activationDelayNanoseconds)
             }
@@ -299,12 +301,15 @@ struct DoppioTests {
     private final class MockNotificationService: AppNotificationManaging {
         var onActionReceived: (@MainActor (NotificationPreExpiryAction) -> Void)?
         var requestAuthCount = 0
+        var cancelPendingCount = 0
         func requestAuthorization() async -> Bool {
             requestAuthCount += 1
             return true
         }
         func schedulePreExpiryNotification(title: String, body: String, l10n: L10n) async {}
-        func cancelPendingNotifications() async {}
+        func cancelPendingNotifications() async {
+            cancelPendingCount += 1
+        }
     }
 
     @Test("Проверка внедрения зависимостей, защиты батареи и событийного триггера питания")
@@ -678,13 +683,14 @@ struct DoppioTests {
     @MainActor
     func assertionSerializationAndFailureRollback() async throws {
         let mockAssertion = MockSleepAssertion()
+        let mockNotif = MockNotificationService()
         await mockAssertion.setActivationDelay(milliseconds: 30)
 
         let state = DoppioState(
             assertionService: mockAssertion,
             batteryMonitor: MockBattery(mockInfo: nil),
             launchAtLoginService: MockLaunchAtLogin(),
-            notificationService: MockNotificationService(),
+            notificationService: mockNotif,
             smartTriggerService: MockSmartTrigger(),
             defaults: makeTestDefaults()
         )
@@ -694,23 +700,25 @@ struct DoppioTests {
         state.deactivate(reason: .userDisabled)
         state.activate(preset: .minutes15)
 
-        try await Task.sleep(for: .milliseconds(150))
+        await state.flushAssertionSync()
         #expect(state.isActive)
         #expect(await mockAssertion.isHoldingAssertion)
 
         // Быстрая последовательность activate -> deactivate
         state.deactivate(reason: .userDisabled)
-        try await Task.sleep(for: .milliseconds(80))
+        await state.flushAssertionSync()
         #expect(!state.isActive)
         #expect(await !mockAssertion.isHoldingAssertion)
 
-        // Ошибка создания ассершена должна откатывать состояние isActive
+        // Ошибка создания ассершена должна откатывать состояние isActive и отменять уведомления
+        let cancelCountBefore = mockNotif.cancelPendingCount
         await mockAssertion.setActivationDelay(milliseconds: 0)
         await mockAssertion.setShouldSucceed(false)
         state.activate(preset: .indefinite)
-        try await Task.sleep(for: .milliseconds(50))
+        await state.flushAssertionSync()
         #expect(!state.isActive)
         #expect(await !mockAssertion.isHoldingAssertion)
+        #expect(mockNotif.cancelPendingCount == cancelCountBefore + 1)
     }
 
     @Test("Проверка extendSession при неактивной сессии и activateCustom с клампингом")
@@ -879,5 +887,66 @@ struct DoppioTests {
         controller.notifyBeforeExpiry = false
         let interval = controller.nextSleepInterval(for: 60.05)
         #expect(interval < 1.0)
+    }
+
+    @Test("Регрессии аудита: защита батареи не мутирует состояние, extendSession <= 0, live customMinutes")
+    @MainActor
+    func secondAuditFixesRegressionTests() async {
+        let mockAssertion = MockSleepAssertion()
+        let mockBattery = MockBattery(mockInfo: BatteryInfo(percentage: 10, isCharging: false, isPluggedIn: false))
+        let mockLaunch = MockLaunchAtLogin()
+
+        let state = DoppioState(
+            assertionService: mockAssertion,
+            batteryMonitor: mockBattery,
+            launchAtLoginService: mockLaunch,
+            notificationService: MockNotificationService(),
+            smartTriggerService: MockSmartTrigger(),
+            defaults: makeTestDefaults()
+        )
+        state.batteryProtectionEnabled = true
+        state.batteryThreshold = 20
+
+        // 1. При низком заряде activate и activateWithTrigger не должны менять selectedPreset / activeTriggerSource
+        #expect(state.selectedPreset == .indefinite)
+        #expect(state.activeTriggerSource == .manual)
+        state.activate(preset: .hours2)
+        #expect(!state.isActive)
+        #expect(state.selectedPreset == .indefinite)
+        #expect(state.lastDeactivationReason == .batteryLow(percentage: 10))
+
+        state.activateWithTrigger(.externalDisplay)
+        #expect(!state.isActive)
+        #expect(state.activeTriggerSource == .manual)
+
+        // 2. Явная установка автозапуска через setLaunchAtLogin(_:)
+        state.setLaunchAtLogin(true)
+        #expect(state.isLaunchAtLogin)
+        state.setLaunchAtLogin(true)
+        #expect(state.isLaunchAtLogin)
+        state.setLaunchAtLogin(false)
+        #expect(!state.isLaunchAtLogin)
+
+        // 3. Подключаем питание, запускаем .custom и проверяем extendSession с неположительным временем
+        mockBattery.mockInfo = BatteryInfo(percentage: 80, isCharging: true, isPluggedIn: true)
+        mockBattery.onChange?()
+        state.customMinutes = 20
+        state.activate(preset: .custom)
+        await state.flushAssertionSync()
+        let activateCallsBefore = await mockAssertion.activateCallCount
+
+        // Изменение customMinutes обновляет длительность таймера без повторного IOKit-ассершена
+        state.customMinutes = 35
+        await state.flushAssertionSync()
+        #expect(state.totalDurationSeconds == 35 * 60.0)
+        #expect(await mockAssertion.activateCallCount == activateCallsBefore)
+
+        // extendSession(by: 0) и extendSession(by: -60) на активной сессии игнорируются
+        let totalBefore = state.totalDurationSeconds
+        let remainingBefore = state.remainingSeconds ?? 0
+        state.extendSession(by: 0)
+        state.extendSession(by: -60)
+        #expect(state.totalDurationSeconds == totalBefore)
+        #expect((state.remainingSeconds ?? 0) >= remainingBefore - 1)
     }
 }

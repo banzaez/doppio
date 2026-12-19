@@ -59,7 +59,7 @@ public final class AppUpdateService: NSObject, AppUpdateManaging, SPUUpdaterDele
 
     /// Текущая версия приложения
     public var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     }
 
     /// Синхронизация настройки автоматической проверки обновлений со Sparkle
