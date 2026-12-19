@@ -21,6 +21,9 @@ public struct DoppioSettingsStore {
         case autoCheckUpdatesEnabled
     }
 
+    private static let jsonDecoder = JSONDecoder()
+    private static let jsonEncoder = JSONEncoder()
+
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -111,13 +114,13 @@ public struct DoppioSettingsStore {
     public var targetApps: [TriggerApp] {
         get {
             guard let data = defaults.data(forKey: StorageKey.targetAppsData.rawValue),
-                  let apps = try? JSONDecoder().decode([TriggerApp].self, from: data) else {
+                  let apps = try? Self.jsonDecoder.decode([TriggerApp].self, from: data) else {
                 return []
             }
             return apps
         }
         nonmutating set {
-            if let data = try? JSONEncoder().encode(newValue) {
+            if let data = try? Self.jsonEncoder.encode(newValue) {
                 defaults.set(data, forKey: StorageKey.targetAppsData.rawValue)
             }
         }

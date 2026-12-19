@@ -166,7 +166,7 @@ struct SettingsView: View {
                 icon: "arrow.clockwise",
                 isOn: Binding(
                     get: { state.isLaunchAtLogin },
-                    set: { _ in state.toggleLaunchAtLogin() }
+                    set: { state.setLaunchAtLogin($0) }
                 )
             )
 
@@ -318,7 +318,7 @@ struct SettingsView: View {
             Divider()
                 .padding(.vertical, 1)
 
-            // Быстрый клик (Option / Right Click)
+            // Быстрый клик (Option + Left Click)
             settingToggleRow(
                 title: state.l10n.settingsQuickToggle,
                 icon: "hand.tap",
@@ -329,7 +329,7 @@ struct SettingsView: View {
             Divider()
                 .padding(.vertical, 1)
 
-            // Глобальный шорткат (⌥⌘D)
+            // Глобальный шорткат (⌃⌥⌘D)
             settingToggleRow(
                 title: state.l10n.settingsGlobalHotkey,
                 icon: "command",

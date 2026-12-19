@@ -34,10 +34,15 @@ extension SessionTriggerSource {
 
 @MainActor
 private enum AppIconCache {
-    static var icons: [String: NSImage] = [:]
+    static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 64
+        return cache
+    }()
 
     static func icon(for bundleIdentifier: String, displayName: String) -> NSImage {
-        if let cached = icons[bundleIdentifier] {
+        let key = bundleIdentifier as NSString
+        if let cached = cache.object(forKey: key) {
             return cached
         }
         let resolved: NSImage
@@ -48,7 +53,7 @@ private enum AppIconCache {
         } else {
             resolved = NSImage(systemSymbolName: "app.fill", accessibilityDescription: displayName) ?? NSImage()
         }
-        icons[bundleIdentifier] = resolved
+        cache.setObject(resolved, forKey: key)
         return resolved
     }
 }
